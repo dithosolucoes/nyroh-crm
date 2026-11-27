@@ -41,6 +41,7 @@ export const MIGRACOES_FLUXO_CONTAS: MigracaoArquivo[] = [
   { versao: '0012_fluxo_contas', descricao: 'contas e números da FluxoAPI (segredos cifrados)', arquivo: '2026-11-fluxo-contas.sql' },
   { versao: '0013_fluxo_instancias_saude', descricao: 'segredo de webhook por número, saúde e log de eventos', arquivo: '2026-12-fluxo-instancias-saude.sql' },
   { versao: '0014_fluxo_perfis_hierarquia', descricao: 'perfis, BMs e WABAs da FluxoAPI', arquivo: '2026-12-fluxo-perfis-hierarquia.sql' },
+  { versao: '0015_fluxo_modelos_waba', descricao: 'modelos de mensagem guardados pela WABA', arquivo: '2026-12-fluxo-modelos-waba.sql' },
 ];
 
 /** Lê os arquivos da pasta migrations/ e devolve as migrações prontas para o runner. */

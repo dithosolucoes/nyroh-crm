@@ -47,6 +47,14 @@ interface Hierarquia {
   numerosSemWaba: Array<{ id: string; instanceId: string | null; numero: string | null }>;
 }
 
+interface ModeloTela {
+  nome: string;
+  idioma: string;
+  status: string;
+  categoria: string | null;
+  sincronizadoEm: string | null;
+}
+
 interface Props {
   onShowToast: (msg: string) => void;
 }
@@ -71,6 +79,25 @@ export function PerfisFluxo({ onShowToast }: Props) {
   const [novoPerfil, setNovoPerfil] = useState({ nome: '', cnpj: '', observacoes: '' });
   const [novaBm, setNovaBm] = useState<Record<string, { nome: string; bmId: string; cnpj: string }>>({});
   const [novaWaba, setNovaWaba] = useState<Record<string, { nome: string; wabaId: string }>>({});
+  const [modelos, setModelos] = useState<Record<string, ModeloTela[]>>({});
+  const [filtroStatus, setFiltroStatus] = useState<Record<string, string>>({});
+
+  async function carregarModelos(wabaId: string) {
+    const filtro = filtroStatus[wabaId] || '';
+    const res = await apiFetch(`/api/admin/fluxo/wabas/${wabaId}/modelos${filtro ? `?status=${filtro}` : ''}`);
+    const d = await lerJson(res);
+    if (!res.ok) return onShowToast(d?.error || 'Não foi possível listar os modelos.');
+    setModelos((m) => ({ ...m, [wabaId]: d.modelos || [] }));
+  }
+
+  async function puxarModelos(instanceId: string, wabaId: string | null) {
+    const res = await apiFetch(`/api/admin/fluxo/instancias/${instanceId}/modelos/sincronizar`, { method: 'POST' });
+    const d = await lerJson(res);
+    if (!res.ok) return onShowToast(d?.error || 'Não foi possível puxar os modelos.');
+    onShowToast(`${d.gravados} modelo(s) aprovado(s) guardado(s) na WABA.`);
+    await carregar();
+    if (d.wabaId || wabaId) await carregarModelos(String(d.wabaId || wabaId));
+  }
 
   async function carregar() {
     try {
@@ -149,11 +176,42 @@ export function PerfisFluxo({ onShowToast }: Props) {
                     <div className="text-xs text-neutral-500">Nenhum número nesta WABA ainda.</div>
                   ) : (
                     waba.numeros.map((n) => (
-                      <div key={n.id} className="text-xs ml-3">
-                        Número {n.numero || n.instanceId} · {n.statusFluxo || 'status desconhecido'} · {n.modoFluxo || 'modo desconhecido'}
-                        {n.ignorado ? ' · ignorado' : ''}
+                      <div key={n.id} className="text-xs ml-3 flex flex-wrap items-center gap-2">
+                        <span>Número {n.numero || n.instanceId} · {n.statusFluxo || 'status desconhecido'} · {n.modoFluxo || 'modo desconhecido'}{n.ignorado ? ' · ignorado' : ''}</span>
+                        {n.instanceId && (
+                          <button type="button" className="underline text-sky-800" onClick={() => puxarModelos(n.instanceId as string, waba.wabaId)}>
+                            Puxar modelos aprovados deste número
+                          </button>
+                        )}
                       </div>
                     ))
+                  )}
+
+                  {waba.wabaId && (
+                    <div className="ml-3 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-semibold">Modelos da WABA</span>
+                        <select
+                          className="border rounded px-1 py-0.5 text-xs"
+                          value={filtroStatus[waba.wabaId] || ''}
+                          onChange={(e) => setFiltroStatus({ ...filtroStatus, [waba.wabaId as string]: e.target.value })}
+                        >
+                          <option value="">Todos</option>
+                          <option value="APPROVED">Aprovados</option>
+                          <option value="PENDING">Em análise</option>
+                          <option value="REJECTED">Rejeitados</option>
+                        </select>
+                        <button type="button" className="underline" onClick={() => carregarModelos(waba.wabaId as string)}>Ver modelos</button>
+                      </div>
+                      {(modelos[waba.wabaId] || []).map((m) => (
+                        <div key={`${m.nome}-${m.idioma}`} className="text-xs ml-3">
+                          {m.nome} · {m.idioma} · {m.status}{m.categoria ? ` · ${m.categoria}` : ''}
+                        </div>
+                      ))}
+                      {modelos[waba.wabaId] && modelos[waba.wabaId].length === 0 && (
+                        <div className="text-xs ml-3 text-neutral-500">Nenhum modelo guardado. Puxe pelo número.</div>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}

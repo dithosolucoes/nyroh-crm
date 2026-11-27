@@ -7,6 +7,7 @@ import { cifrarSegredo } from '../cifraSegredos.js';
 import { listarContas, salvarConta, salvarVinculos, registrarInstancia, obterCredenciaisDaConta, definirSegredoWebhookInstancia, listarEventosInstancia, atualizarSaudeInstancia, registrarNumerosDescobertos } from '../fluxoContas.js';
 import { descobrirNumerosDaConta } from '../fluxoDescoberta.js';
 import { excluirPerfil, listarHierarquia, salvarBm, salvarPerfil, salvarWaba } from '../fluxoPerfis.js';
+import { definirWabaDoNumero, gravarModelosDaWaba, listarModelosDaWaba } from '../fluxoModelos.js';
 
 type StoredMetaTemplate = any;
 type FluxoWebhookEvent = any;
@@ -127,6 +128,46 @@ export function registrarFluxoMeta(app: Express): void {
       return res.json({ ok: true });
     } catch (err: any) {
       return erroDeDados(res, err);
+    }
+  });
+
+  // Puxa os modelos aprovados do número e guarda na WABA dele (o modelo é da WABA, não do número).
+  app.post('/api/admin/fluxo/instancias/:instanceId/modelos/sincronizar', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    const instanceId = String(req.params.instanceId);
+    try {
+      const linha = await D.pgPool.query(`SELECT conta_id FROM fluxo_instancias WHERE instance_id = $1`, [instanceId]);
+      if (!linha.rows[0]) return res.status(404).json({ error: 'Número não encontrado.' });
+      const credenciais = await obterCredenciaisDaConta(D.pgPool, String(linha.rows[0].conta_id));
+      if (!credenciais?.apiKey || !credenciais?.apiSecret) return res.status(400).json({ error: 'A conta deste número não tem chave e segredo da FluxoAPI.' });
+      const r = await executeFluxoRequest<any>({
+        method: 'GET',
+        path: fluxoInstancePath('/templates', instanceId),
+        apiKey: credenciais.apiKey,
+        apiSecret: credenciais.apiSecret,
+      });
+      if (!r.success) return res.status(502).json({ error: describeFluxoError(r.error, r.status) });
+      const corpo: any = r.raw || {};
+      const wabaId = corpo.waba_id ? String(corpo.waba_id) : null;
+      if (!wabaId) return res.status(422).json({ error: 'A FluxoAPI não informou a WABA deste número.' });
+      const lista: any[] = Array.isArray(r.data) ? r.data : Array.isArray(corpo.data) ? corpo.data : [];
+      await definirWabaDoNumero(D.pgPool, instanceId, wabaId);
+      const gravados = await gravarModelosDaWaba(D.pgPool, wabaId, lista);
+      auditar(req, 'modelos_sincronizados', { instanceId, wabaId, gravados });
+      return res.json({ ok: true, wabaId, gravados });
+    } catch (err: any) {
+      return res.status(502).json({ error: err?.message || 'Falha ao consultar a FluxoAPI.' });
+    }
+  });
+
+  // Modelos de uma WABA (todos os status que estiverem guardados; filtro opcional).
+  app.get('/api/admin/fluxo/wabas/:wabaId/modelos', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      const status = typeof req.query.status === 'string' && req.query.status ? req.query.status : undefined;
+      return res.json({ modelos: await listarModelosDaWaba(D.pgPool, String(req.params.wabaId), status) });
+    } catch {
+      return res.status(500).json({ error: 'Não foi possível listar os modelos.' });
     }
   });
 
