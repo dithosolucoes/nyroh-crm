@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { cifrarSegredo } from '../cifraSegredos.js';
 import { listarContas, salvarConta, salvarVinculos, registrarInstancia, obterCredenciaisDaConta, definirSegredoWebhookInstancia, listarEventosInstancia, atualizarSaudeInstancia, registrarNumerosDescobertos } from '../fluxoContas.js';
 import { descobrirNumerosDaConta } from '../fluxoDescoberta.js';
+import { excluirPerfil, listarHierarquia, salvarBm, salvarPerfil, salvarWaba } from '../fluxoPerfis.js';
 
 type StoredMetaTemplate = any;
 type FluxoWebhookEvent = any;
@@ -92,6 +93,62 @@ export function registrarFluxoMeta(app: Express): void {
       // Sem chave-mestra, a cifra recusa: nada foi gravado.
       const semChave = /NYROH_CHAVE_SEGREDOS/.test(String(err?.message));
       return res.status(semChave ? 503 : 400).json({ error: semChave ? 'Configure NYROH_CHAVE_SEGREDOS antes de salvar segredos. Nada foi gravado.' : (err?.message || 'Dados inválidos.') });
+    }
+  });
+
+  // Hierarquia: perfil -> BM -> WABA (digitados à mão) e os números de cada WABA.
+  app.get('/api/admin/fluxo/hierarquia', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      return res.json(await listarHierarquia(D.pgPool));
+    } catch {
+      return res.status(500).json({ error: 'Não foi possível carregar a hierarquia.' });
+    }
+  });
+
+  const erroDeDados = (res: any, err: any) => res.status(400).json({ error: err?.message || 'Dados inválidos.' });
+
+  app.post('/api/admin/fluxo/perfis', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      const r = await salvarPerfil(D.pgPool, req.body || {});
+      auditar(req, req.body?.id ? 'perfil_atualizado' : 'perfil_criado', { perfilId: r.id });
+      return res.json({ ok: true, id: r.id });
+    } catch (err: any) {
+      return erroDeDados(res, err);
+    }
+  });
+
+  app.delete('/api/admin/fluxo/perfis/:id', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      await excluirPerfil(D.pgPool, String(req.params.id));
+      auditar(req, 'perfil_excluido', { perfilId: req.params.id });
+      return res.json({ ok: true });
+    } catch (err: any) {
+      return erroDeDados(res, err);
+    }
+  });
+
+  app.post('/api/admin/fluxo/bms', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      const r = await salvarBm(D.pgPool, req.body || {});
+      auditar(req, req.body?.id ? 'bm_atualizada' : 'bm_criada', { bmId: r.id });
+      return res.json({ ok: true, id: r.id });
+    } catch (err: any) {
+      return erroDeDados(res, err);
+    }
+  });
+
+  app.post('/api/admin/fluxo/wabas', async (req: any, res) => {
+    if (contasRecusa(req, res)) return;
+    try {
+      const r = await salvarWaba(D.pgPool, req.body || {});
+      auditar(req, req.body?.id ? 'waba_atualizada' : 'waba_criada', { wabaId: r.id });
+      return res.json({ ok: true, id: r.id });
+    } catch (err: any) {
+      return erroDeDados(res, err);
     }
   });
 

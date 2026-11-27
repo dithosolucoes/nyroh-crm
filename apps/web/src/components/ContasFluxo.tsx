@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiFetch } from '../api/client';
+import { PerfisFluxo } from './PerfisFluxo';
 
 /**
  * Contas da FluxoAPI. Uma conta tem vários números. Cada número tem o seu segredo de webhook,
@@ -304,6 +305,8 @@ export const ContasFluxo: React.FC<Props> = ({ onShowToast }) => {
   return (
     <div className="space-y-5">
       {erro && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{erro}</div>}
+
+      <PerfisFluxo onShowToast={onShowToast} />
 
       {/* Endereço do webhook: colado no painel da FluxoAPI, em cada número */}
       <div className="bg-white border border-neutral-200 rounded-xl p-4 space-y-2">
